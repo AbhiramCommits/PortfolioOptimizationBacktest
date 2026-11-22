@@ -34,9 +34,12 @@ FIGURES = ROOT / "figures"
 
 def _format_value(value: Any) -> str:
     if isinstance(value, (float, np.floating)):
-        if not math.isfinite(float(value)):
+        number = float(value)
+        if not math.isfinite(number):
             return ""
-        return f"{float(value):.4f}"
+        if number != 0.0 and abs(number) < 1e-3:
+            return f"{number:.4e}"
+        return f"{number:.4f}"
     if isinstance(value, (int, np.integer)):
         return str(int(value))
     return str(value)
