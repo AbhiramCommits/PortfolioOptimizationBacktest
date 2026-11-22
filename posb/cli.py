@@ -55,6 +55,14 @@ def dataframe_to_markdown(df: pd.DataFrame, index_name: str = "") -> str:
     return "\n".join(lines)
 
 
+def _display_path(path: Path) -> str:
+    """Repository-relative path when possible, absolute otherwise."""
+    try:
+        return str(path.resolve().relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
 def _sanitize(obj: Any) -> Any:
     """Convert numpy/pandas scalars into JSON-safe Python values."""
     if isinstance(obj, dict):
@@ -186,7 +194,7 @@ def build_summary(
         "",
         "## Figures",
         "",
-        *[f"- `{p.relative_to(ROOT)}`" for p in figure_paths],
+        *[f"- `{_display_path(p)}`" for p in figure_paths],
         "",
     ]
     markdown = "\n".join(md)
@@ -211,7 +219,7 @@ def build_summary(
             asset_decomp.reset_index().to_dict(orient="records")
         ),
         "static_portfolios": _sanitize(static.reset_index().to_dict(orient="records")),
-        "figures": [str(p.relative_to(ROOT)) for p in figure_paths],
+        "figures": [_display_path(p) for p in figure_paths],
     }
     return markdown, payload
 
@@ -244,7 +252,9 @@ def run_pipeline(seed: int = CONFIG.seed, cost_bps: float = CONFIG.cost_bps) -> 
           f"and {int((decomposition['category'] == 'asset').sum())} assets.")
 
     print("\n== figures ==")
-    figure_paths = generate_all_plots(returns, rf)
+    figure_paths = generate_all_plots(
+        returns, rf, results_dir=RESULTS, figures_dir=FIGURES
+    )
 
     runtime = time.perf_counter() - start_clock
     markdown, payload = build_summary(

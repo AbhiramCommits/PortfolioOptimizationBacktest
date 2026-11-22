@@ -34,6 +34,27 @@ def _start(n: int, max_weight: float) -> np.ndarray:
     return x0
 
 
+def _cap_normalize(weights: np.ndarray, max_weight: float) -> np.ndarray:
+    """Project onto the capped simplex by clipping and water-filling."""
+    w = np.clip(np.asarray(weights, dtype=float), 0.0, None)
+    if w.sum() <= 0:
+        return _start(len(w), max_weight)
+    w = w / w.sum()
+    for _ in range(100):
+        w = np.minimum(w, max_weight)
+        total = float(w.sum())
+        if abs(total - 1.0) < 1e-12:
+            break
+        if total < 1.0:
+            free = w < max_weight - 1e-12
+            if not free.any():
+                break
+            w[free] += (1.0 - total) / free.sum()
+        else:
+            w = w / total
+    return w
+
+
 def _solve(
     objective,
     n: int,
@@ -41,53 +62,59 @@ def _solve(
     constraints: tuple[dict, ...] = (),
     bounds: list[tuple[float | None, float | None]] | None = None,
     x0: np.ndarray | None = None,
+    ftol: float = 1e-14,
 ) -> np.ndarray:
     if bounds is None:
         bounds = [(0.0, max_weight)] * n
     cons = ({"type": "eq", "fun": lambda w: np.sum(w) - 1.0, "jac": lambda w: np.ones_like(w)}, *constraints)
-    result = minimize(
-        objective,
-        _start(n, max_weight) if x0 is None else x0,
-        method="SLSQP",
-        bounds=bounds,
-        constraints=cons,
-        options={"maxiter": 2000, "ftol": 1e-14},
-    )
-    if not result.success:
-        # Retry from a deterministic perturbation; SLSQP occasionally stops on
-        # a scaling-related line-search failure for near-singular covariances.
-        rng = np.random.default_rng(CONFIG.seed)
-        for _ in range(3):
-            alt = _start(n, max_weight) * (1.0 + 0.05 * rng.standard_normal(n))
-            alt = np.clip(alt, 0.0, max_weight)
-            alt /= alt.sum()
-            result = minimize(
-                objective,
-                alt,
-                method="SLSQP",
-                bounds=bounds,
-                constraints=cons,
-                options={"maxiter": 3000, "ftol": 1e-14},
-            )
+    unbounded = all(low is None and high is None for low, high in bounds)
+
+    def feasible(x: np.ndarray) -> bool:
+        if unbounded:
+            return abs(float(x.sum()) - 1.0) < 1e-6 and np.isfinite(x).all()
+        return (
+            np.isfinite(x).all()
+            and abs(float(x.sum()) - 1.0) < 1e-5
+            and x.min() >= -1e-7
+            and x.max() <= max_weight + 1e-7
+        )
+
+    rng = np.random.default_rng(CONFIG.seed)
+    starts = [np.asarray(x0 if x0 is not None else _start(n, max_weight), dtype=float)]
+    for _ in range(8):
+        jitter = _start(n, max_weight) * (1.0 + 0.25 * rng.standard_normal(n))
+        starts.append(_cap_normalize(jitter, max_weight) if not unbounded else jitter / jitter.sum())
+
+    best: np.ndarray | None = None
+    best_value = np.inf
+    for start in starts:
+        result = minimize(
+            objective,
+            start,
+            method="SLSQP",
+            bounds=bounds,
+            constraints=cons,
+            options={"maxiter": 3000, "ftol": ftol},
+        )
+        candidate = np.asarray(result.x, dtype=float)
+        if feasible(candidate):
+            value = float(objective(candidate))
+            if np.isfinite(value) and value < best_value:
+                best_value = value
+                best = candidate
             if result.success:
-                break
-    if not result.success:  # pragma: no cover - numerical safety net
-        raise RuntimeError(f"SLSQP failed: {result.message}")
-    return np.asarray(result.x, dtype=float)
+                return candidate
+    if best is not None:  # accept a feasible near-optimum from a failed line search
+        return best
+    raise RuntimeError("SLSQP failed to produce a feasible portfolio")  # pragma: no cover
 
 
 def _to_weights(raw: np.ndarray, labels: pd.Index, max_weight: float) -> pd.Series:
     w = np.asarray(raw, dtype=float)
     w[np.abs(w) < 1e-10] = 0.0
-    w = np.clip(w, 0.0, max_weight)
-    total = w.sum()
-    if total <= 0:
+    w = _cap_normalize(w, max_weight)
+    if w.sum() <= 0:
         raise RuntimeError("optimiser returned an all-zero portfolio")
-    w = w / total
-    # Guard against a renormalisation that nudges a weight over the cap.
-    if w.max() > max_weight + 1e-9:
-        w = np.minimum(w, max_weight)
-        w = w / w.sum()
     return pd.Series(w, index=labels, name="weight")
 
 
@@ -121,8 +148,13 @@ def max_sharpe(
     expected = mu.reindex(labels).to_numpy(dtype=float)
     n = matrix.shape[0]
 
+    # Scaling the covariance (which leaves the tangency weights unchanged)
+    # keeps the SLSQP objective well conditioned.
+    scale = float(np.mean(np.diag(matrix))) or 1.0
+    scaled = matrix / scale
+
     def objective(w: np.ndarray) -> float:
-        vol = np.sqrt(max(float(w @ matrix @ w), _EPS))
+        vol = np.sqrt(max(float(w @ scaled @ w), _EPS))
         return float(-(w @ expected - rf) / vol)
 
     raw = _solve(objective, n, max_weight)
@@ -270,15 +302,27 @@ def numeric_unconstrained_min_variance(cov: pd.DataFrame) -> pd.Series:
     """SLSQP solution of the unconstrained min-variance problem (test helper)."""
     matrix = cov.to_numpy(dtype=float)
     n = matrix.shape[0]
+    # Scale to unit spectral radius so SLSQP's absolute stopping tolerance is
+    # meaningful, and use a very tight ftol for the validation comparison.
+    scale = 1.0 / max(float(np.linalg.eigvalsh(matrix).max()), 1e-12)
+    scaled = matrix * scale
 
     def objective(w: np.ndarray) -> float:
-        return float(w @ matrix @ w)
+        return float(w @ scaled @ w)
 
+    def gradient(w: np.ndarray) -> np.ndarray:
+        return 2.0 * scaled @ w
+
+    def fun(w: np.ndarray) -> float:
+        return objective(w)
+
+    fun.jac = gradient  # type: ignore[attr-defined]
     raw = _solve(
-        objective,
+        fun,
         n,
         max_weight=1.0,
         bounds=[(None, None)] * n,
         x0=np.full(n, 1.0 / n),
+        ftol=1e-18,
     )
     return pd.Series(raw, index=cov.index, name="weight")

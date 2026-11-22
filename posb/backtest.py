@@ -320,6 +320,8 @@ def make_strategy(
 ) -> StrategyFn:
     """Build a strategy callable that consumes only the supplied history window."""
     kind = kind.lower()
+    if kind not in {"min_variance", "max_sharpe", "risk_parity", "equal_weight"}:
+        raise ValueError(f"unknown strategy kind: {kind}")
 
     def strategy(window: pd.DataFrame) -> pd.Series:
         cov, _ = ledoit_wolf_shrinkage(window)
