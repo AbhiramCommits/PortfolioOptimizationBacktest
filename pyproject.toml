@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "posb"
+version = "1.0.0"
+description = "Markowitz portfolio optimization and walk-forward backtesting engine"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "scipy>=1.11",
+    "matplotlib>=3.8",
+    "yfinance>=0.2.40",
+]
+
+[tool.setuptools]
+packages = ["posb"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["posb", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]
+"posb/plots.py" = ["B007"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=posb --cov-report=term-missing --cov-report=xml --cov-fail-under=85"
+filterwarnings = [
+    "error::RuntimeWarning",
+    "ignore::DeprecationWarning",
+]
+
+[tool.coverage.run]
+source = ["posb"]
+omit = ["posb/__main__.py"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if __name__ == .__main__.:",
+    "raise NotImplementedError",
+]
