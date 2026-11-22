@@ -9,8 +9,8 @@ both sides of the trade, i.e. ``sum(|dw|) * cost_bps``.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 import numpy as np
 import pandas as pd

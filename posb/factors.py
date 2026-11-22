@@ -160,7 +160,7 @@ def factor_regression(
         "total_var": total_var,
         "systematic_share": systematic_var / total_var,
         "idio_share": idio_var / total_var,
-        "n_obs": int(len(y)),
+        "n_obs": len(y),
     }
 
 

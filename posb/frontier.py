@@ -22,7 +22,6 @@ from .optimize import (
     risk_contributions,
     risk_parity,
 )
-from .stats import sharpe
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"

@@ -44,7 +44,7 @@ def _solve(
 ) -> np.ndarray:
     if bounds is None:
         bounds = [(0.0, max_weight)] * n
-    cons = ({"type": "eq", "fun": lambda w: np.sum(w) - 1.0, "jac": lambda w: np.ones_like(w)},) + constraints
+    cons = ({"type": "eq", "fun": lambda w: np.sum(w) - 1.0, "jac": lambda w: np.ones_like(w)}, *constraints)
     result = minimize(
         objective,
         _start(n, max_weight) if x0 is None else x0,

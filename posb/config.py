@@ -42,7 +42,7 @@ SEED: int = 7
 
 # BIL is required to build the MKT/COMMOD factors and to compute excess
 # returns, so it is part of the price download even though it is not investable.
-PRICE_TICKERS: tuple[str, ...] = UNIVERSE + (RISK_FREE_PROXY,)
+PRICE_TICKERS: tuple[str, ...] = (*UNIVERSE, RISK_FREE_PROXY)
 
 DATA_DIR = "data/raw"
 PRICES_CSV = "data/raw/prices.csv"
@@ -90,7 +90,7 @@ class Config:
     @property
     def price_tickers(self) -> tuple[str, ...]:
         """All tickers required from the price provider."""
-        return self.universe + (self.risk_free_proxy,)
+        return (*self.universe, self.risk_free_proxy)
 
 
 CONFIG = Config()

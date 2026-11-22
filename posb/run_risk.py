@@ -27,10 +27,15 @@ BENCHMARKS = ("spy_buy_hold", "sixty_forty")
 
 
 def decompose_all(
-    returns: pd.DataFrame, write: bool = True
+    returns: pd.DataFrame,
+    write: bool = True,
+    cost_bps: float = CONFIG.cost_bps,
+    seed: int | None = None,
+    results: dict | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Run backtests, then regress every strategy on the daily factor model."""
-    results = run_all(returns, write=False)
+    if results is None:
+        results = run_all(returns, write=False, cost_bps=cost_bps, seed=seed)
     factors = build_factors(returns)
 
     loading_rows: dict[str, dict[str, float]] = {}

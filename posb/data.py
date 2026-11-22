@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .config import CONFIG, COVERAGE_CSV, PRICES_CSV, START, END
+from .config import CONFIG, COVERAGE_CSV, END, PRICES_CSV, START
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -176,7 +176,7 @@ def to_returns(prices: pd.DataFrame) -> pd.DataFrame:
         "nan_count": int(returns.isna().sum().sum()),
         "status": "ok",
     }
-    coverage = pd.DataFrame([panel_row] + coverage_rows)
+    coverage = pd.DataFrame([panel_row, *coverage_rows])
     out = _path(COVERAGE_CSV)
     coverage.to_csv(out, index=False)
     print(
