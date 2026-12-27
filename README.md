@@ -163,8 +163,8 @@ Outputs land in:
 * `results/summary.md`, `results/summary.json`
 * `figures/*.png`
 
-The measured wall-clock runtime of the full `make run` pipeline on the build machine
-(macOS, Python 3.11.14) is **13.63 seconds**.
+The measured wall-clock runtime of the full `make run` pipeline on my M3 MacBook Air
+(Python 3.11.14) is **13.63 seconds**.
 
 ## Results
 
